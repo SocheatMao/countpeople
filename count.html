@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+<title>SEWING LINE COUNTER</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0a0a0a;
+  --surface:#141414;
+  --border:#222;
+  --text:#f0f0f0;
+  --muted:#444;
+  --A:#00e5ff;   /* line A color */
+  --B:#ff9500;   /* line B color */
+  --green:#00ffaa;
+  --red:#ff3c6e;
+}
+html,body{
+  height:100%;width:100%;
+  background:#000;
+  color:var(--text);
+  font-family:'DM Mono',monospace;
+  overflow:hidden;
+  touch-action:none;
+  -webkit-tap-highlight-color:transparent;
+  user-select:none;
+}
+body{display:flex;flex-direction:column}
+
+/* ── VIDEO WRAP ── */
+#vwrap{
+  position:relative;
+  flex:1;
+  overflow:hidden;
+  background:#000;
+}
+video{
+  position:absolute;inset:0;
+  width:100%;height:100%;
+  object-fit:cover;
+  z-index:0;
+}
+canvas{
+  position:absolute;inset:0;
+  width:100%;height:100%;
+  z-index:1;
+  touch-action:none;
+}
+
+/* ── TOP HUD ── */
+#hud{
+  position:absolute;
+  top:10px;left:50%;
+  transform:translateX(-50%);
+  display:flex;
+  gap:0;
+  background:rgba(0,0,0,0.78);
+  backdrop-filter:blur(14px);
+  -webkit-backdrop-filter:blur(14px);
+  border:1px solid rgba(255,255,255,0.08);
+  border-radius:14px;
+  overflow:hidden;
+  z-index:3;
+  pointer-events:none;
+}
+.hcell{
+  padding:8px 16px;
+  text-align:center;
+  border-right:1px solid rgba(255,255,255,0.07);
+}
+.hcell:last-child{border-right:none}
+.hl{font-size:0.38rem;letter-spacing:3px;color:var(--muted);margin-bottom:2px}
+.hv{font-family:'Bebas Neue',sans-serif;font-size:1.8rem;line-height:1}
+.ca{color:var(--A)}
+.cb{color:var(--B)}
+.ct{color:var(--text)}
+.cg{color:var(--green)}
+
+/* ── FLASH ── */
+#flash{
+  position:absolute;inset:0;
+  pointer-events:none;
+  opacity:0;z-index:4;
+  transition:opacity 0.07s;
+}
+/* ── BADGE ── */
+#badge{
+  position:absolute;
+  bottom:20%;left:50%;
+  transform:translateX(-50%) scale(0);
+  font-family:'Bebas Neue',sans-serif;
+  font-size:3rem;letter-spacing:3px;
+  opacity:0;pointer-events:none;z-index:5;
+  transition:transform 0.1s,opacity 0.1s;
+  white-space:nowrap;
+  text-shadow:0 0 30px currentColor;
+}
+#badge.show{transform:translateX(-50%) scale(1);opacity:1}
+#badge.hide{transform:translateX(-50%) scale(1.4);opacity:0}
+
+/* ── TIP ── */
+#tip{
+  position:absolute;
+  bottom:10px;left:0;right:0;
+  text-align:center;
+  font-size:0.55rem;
+  letter-spacing:2px;
+  color:rgba(255,255,255,0.35);
+  z-index:3;pointer-events:none;
+  transition:opacity 0.4s;
+}
+
+/* ── BOTTOM BAR ── */
+#bar{
+  background:var(--surface);
+  border-top:1px solid var(--border);
+  padding:10px 12px 20px;
+  display:flex;flex-direction:column;
+  gap:8px;
+  z-index:6;
+}
+
+/* mode / draw row */
+.mrow{display:flex;gap:6px}
+.mbtn{
+  flex:1;
+  padding:10px 4px;
+  border-radius:10px;
+  border:1px solid var(--border);
+  background:#000;
+  color:var(--muted);
+  font-family:'Bebas Neue',sans-serif;
+  font-size:0.82rem;
+  letter-spacing:2px;
+  cursor:pointer;
+  transition:all 0.18s;
+  line-height:1.2;
+}
+.mbtn.sel-a{background:var(--A);color:#000;border-color:var(--A)}
+.mbtn.sel-b{background:var(--B);color:#000;border-color:var(--B)}
+.mbtn.sel-count{background:var(--green);color:#000;border-color:var(--green)}
+
+/* action row */
+.arow{display:flex;gap:6px}
+.abtn{
+  flex:1;
+  border:1px solid var(--border);
+  background:#000;
+  color:var(--text);
+  font-family:'DM Mono',monospace;
+  font-size:0.58rem;
+  letter-spacing:1px;
+  padding:9px 0;
+  border-radius:10px;
+  cursor:pointer;
+}
+.abtn:active{opacity:0.5}
+.abtn.danger{color:var(--red);border-color:#2a0808}
+.abtn.cam{color:var(--A);border-color:#0a1e22}
+
+/* sensitivity */
+.srow{
+  display:flex;align-items:center;
+  gap:8px;padding:0 2px;
+}
+.srow label{font-size:0.52rem;letter-spacing:2px;color:var(--muted);white-space:nowrap}
+.srow input[type=range]{
+  flex:1;
+  accent-color:var(--A);
+  height:3px;
+}
+.sval{font-size:0.6rem;color:var(--text);width:22px;text-align:right}
+
+/* ── START SCREEN ── */
+#ss{
+  position:fixed;inset:0;
+  background:#000;
+  display:flex;flex-direction:column;
+  align-items:center;justify-content:center;
+  gap:16px;z-index:99;
+}
+#ss h1{
+  font-family:'Bebas Neue',sans-serif;
+  font-size:3rem;letter-spacing:7px;
+  color:var(--A);line-height:1;text-align:center;
+}
+#ss p{
+  font-size:0.58rem;letter-spacing:2px;
+  color:var(--muted);text-align:center;
+  padding:0 26px;line-height:2;
+}
+#goBtn{
+  background:var(--A);color:#000;border:none;
+  font-family:'Bebas Neue',sans-serif;
+  font-size:1.2rem;letter-spacing:4px;
+  padding:15px 42px;border-radius:99px;cursor:pointer;
+}
+#errMsg{
+  font-size:0.58rem;color:var(--red);
+  text-align:center;padding:0 24px;
+  display:none;line-height:1.9;
+}
+</style>
+</head>
+<body>
+
+<!-- START SCREEN -->
+<div id="ss">
+  <h1>SEWING<br>COUNTER</h1>
+  <p>DRAW UP TO 2 LINES ON CAMERA.<br>
+     LINE A = LEFT ZONE<br>
+     LINE B = RIGHT ZONE<br>
+     COUNT PEOPLE CROSSING EACH LINE.</p>
+  <button id="goBtn">📷 START CAMERA</button>
+  <div id="errMsg"></div>
+</div>
+
+<!-- LIVE VIEW -->
+<div id="vwrap">
+  <video id="vid" autoplay muted playsinline></video>
+  <canvas id="cv"></canvas>
+
+  <div id="hud">
+    <div class="hcell">
+      <div class="hl">LINE A</div>
+      <div class="hv ca" id="hA">0</div>
+    </div>
+    <div class="hcell">
+      <div class="hl">LINE B</div>
+      <div class="hv cb" id="hB">0</div>
+    </div>
+    <div class="hcell">
+      <div class="hl">TOTAL</div>
+      <div class="hv ct" id="hT">0</div>
+    </div>
+    <div class="hcell">
+      <div class="hl">INSIDE</div>
+      <div class="hv cg" id="hI">0</div>
+    </div>
+  </div>
+
+  <div id="flash"></div>
+  <div id="badge"></div>
+  <div id="tip">SELECT LINE A OR LINE B THEN DRAW ON VIDEO</div>
+</div>
+
+<!-- CONTROLS -->
+<div id="bar">
+  <!-- draw mode -->
+  <div class="mrow">
+    <button class="mbtn sel-a" id="btnA">✏️ DRAW LINE A</button>
+    <button class="mbtn"       id="btnB">✏️ DRAW LINE B</button>
+    <button class="mbtn"       id="btnCount">👁 COUNT</button>
+  </div>
+  <!-- actions -->
+  <div class="arow">
+    <button class="abtn cam" id="btnFlip">🔄 FLIP</button>
+    <button class="abtn"     id="btnClearA">🗑 CLR A</button>
+    <button class="abtn"     id="btnClearB">🗑 CLR B</button>
+    <button class="abtn danger" id="btnReset">↺ RESET</button>
+  </div>
+  <!-- sensitivity -->
+  <div class="srow">
+    <label>SENSITIVITY</label>
+    <input type="range" id="sens" min="10" max="60" value="30"/>
+    <span class="sval" id="sensVal">30</span>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════
+const COLORS = { A:'#00e5ff', B:'#ff9500' };
+let lines   = { A: null, B: null };   // each: {x1,y1,x2,y2}
+let countA  = 0, countB = 0;
+let inCount = 0;                      // net inside = A_in - A_out + B_in - B_out
+let drawMode = 'A';                   // 'A' | 'B' | 'count'
+let drawStart = null, isDrawing = false;
+let useFront  = false;
+let stream    = null;
+let trackedBlobs = [];
+let lastFrame = null;
+let trackRAF  = null;
+let sensitivity = 30;
+
+const vid    = document.getElementById('vid');
+const cv     = document.getElementById('cv');
+const ctx    = cv.getContext('2d', {willReadFrequently:true});
+const flash  = document.getElementById('flash');
+const badge  = document.getElementById('badge');
+const tip    = document.getElementById('tip');
+
+// ═══════════════════════════════════════════
+//  CAMERA
+// ═══════════════════════════════════════════
+async function startCam(front) {
+  if (stream) stream.getTracks().forEach(t=>t.stop());
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video:{ facingMode: front?'user':{ideal:'environment'},
+              width:{ideal:1280}, height:{ideal:720} },
+      audio:false
+    });
+    vid.srcObject = stream;
+    vid.onloadedmetadata = syncCanvas;
+    await vid.play();
+  } catch(e) {
+    const el = document.getElementById('errMsg');
+    el.style.display='block';
+    el.textContent='⚠️ Camera error: '+(e.message||'Permission denied.\nOpen in Safari/Chrome on your phone.');
+    document.getElementById('ss').style.display='flex';
+  }
+}
+
+function syncCanvas(){
+  cv.width  = vid.videoWidth  || 640;
+  cv.height = vid.videoHeight || 480;
+}
+window.addEventListener('resize', syncCanvas);
+vid.addEventListener('loadedmetadata', syncCanvas);
+
+// ═══════════════════════════════════════════
+//  DRAW LINE ON CANVAS
+// ═══════════════════════════════════════════
+function getPos(e){
+  const r  = cv.getBoundingClientRect();
+  const sx = cv.width/r.width, sy = cv.height/r.height;
+  const s  = e.touches ? e.touches[0] : e;
+  return { x:(s.clientX-r.left)*sx, y:(s.clientY-r.top)*sy };
+}
+
+cv.addEventListener('pointerdown', e=>{
+  if (drawMode==='count') return;
+  isDrawing = true;
+  drawStart = getPos(e);
+  e.preventDefault();
+},{passive:false});
+
+cv.addEventListener('pointermove', e=>{
+  if (!isDrawing) return;
+  const p = getPos(e);
+  lines[drawMode] = {x1:drawStart.x,y1:drawStart.y,x2:p.x,y2:p.y};
+  render();
+  e.preventDefault();
+},{passive:false});
+
+cv.addEventListener('pointerup', e=>{
+  if (!isDrawing) return;
+  isDrawing = false;
+  const l = lines[drawMode];
+  if (l && dist(l.x1,l.y1,l.x2,l.y2)>30){
+    tip.style.opacity='0';
+    // auto-switch to next step
+    if (drawMode==='A' && !lines.B) setMode('B');
+    else setMode('count');
+  }
+  e.preventDefault();
+},{passive:false});
+
+// ═══════════════════════════════════════════
+//  RENDER
+// ═══════════════════════════════════════════
+function render(){
+  ctx.clearRect(0,0,cv.width,cv.height);
+  if (lines.A) drawLine(lines.A, COLORS.A, 'A');
+  if (lines.B) drawLine(lines.B, COLORS.B, 'B');
+  if (drawMode==='count') drawBlobs();
+}
+
+function drawLine(l, color, label){
+  const {x1,y1,x2,y2} = l;
+  // glow
+  ctx.save();
+  ctx.shadowColor=color; ctx.shadowBlur=18;
+  ctx.strokeStyle=color+'cc'; ctx.lineWidth=4; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+  ctx.restore();
+  // core
+  ctx.strokeStyle='#fff'; ctx.lineWidth=2; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+  // dots
+  [[x1,y1],[x2,y2]].forEach(([x,y])=>{
+    ctx.beginPath(); ctx.arc(x,y,8,0,Math.PI*2);
+    ctx.fillStyle=color; ctx.fill();
+  });
+  // label tag
+  const mx=(x1+x2)/2, my=(y1+y2)/2;
+  ctx.save();
+  ctx.fillStyle='rgba(0,0,0,0.7)';
+  ctx.beginPath(); ctx.roundRect(mx-22, my-14, 44, 26, 6); ctx.fill();
+  ctx.fillStyle=color;
+  ctx.font='bold 14px Bebas Neue,sans-serif';
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText('LINE '+label, mx, my+1);
+  ctx.restore();
+  // count next to label
+  const count = label==='A'?countA:countB;
+  ctx.save();
+  ctx.fillStyle=color;
+  ctx.font='bold 18px Bebas Neue,sans-serif';
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText(count, mx, my+28);
+  ctx.restore();
+  // IN arrow (perpendicular, pointing "in" direction)
+  const ang = Math.atan2(y2-y1,x2-x1);
+  drawArrow(mx,my,ang-Math.PI/2,color);
+}
+
+function drawArrow(x,y,angle,color){
+  const len=28, ex=x+Math.cos(angle)*len, ey=y+Math.sin(angle)*len;
+  ctx.save();
+  ctx.strokeStyle=color; ctx.fillStyle=color;
+  ctx.lineWidth=2; ctx.shadowColor=color; ctx.shadowBlur=8;
+  ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(ex,ey); ctx.stroke();
+  const b=angle+Math.PI;
+  ctx.beginPath();
+  ctx.moveTo(ex,ey);
+  ctx.lineTo(ex+Math.cos(b+0.5)*10,ey+Math.sin(b+0.5)*10);
+  ctx.lineTo(ex+Math.cos(b-0.5)*10,ey+Math.sin(b-0.5)*10);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+// ═══════════════════════════════════════════
+//  MOTION TRACKING  (background-subtraction)
+// ═══════════════════════════════════════════
+let offscreen = null;
+
+function startTracking(){
+  if(!offscreen) offscreen=document.createElement('canvas');
+  function loop(){
+    trackRAF=requestAnimationFrame(loop);
+    detect();
+    render();
+  }
+  loop();
+}
+function stopTracking(){
+  if(trackRAF){cancelAnimationFrame(trackRAF);trackRAF=null;}
+}
+
+function detect(){
+  if(!vid.videoWidth||vid.readyState<2) return;
+  // Downscale for speed
+  const W=Math.floor(vid.videoWidth/4);
+  const H=Math.floor(vid.videoHeight/4);
+  offscreen.width=W; offscreen.height=H;
+  const oc=offscreen.getContext('2d',{willReadFrequently:true});
+  oc.drawImage(vid,0,0,W,H);
+  const curr=oc.getImageData(0,0,W,H);
+
+  if(lastFrame && lastFrame.width===W){
+    const blobs=findBlobs(lastFrame,curr,W,H);
+    matchAndCheck(blobs);
+  }
+  lastFrame=curr;
+}
+
+function findBlobs(prev,curr,W,H){
+  const CELL=6;
+  const active=[];
+  for(let cy=0;cy<H;cy+=CELL){
+    for(let cx=0;cx<W;cx+=CELL){
+      let sum=0,n=0;
+      for(let dy=0;dy<CELL&&cy+dy<H;dy++){
+        for(let dx=0;dx<CELL&&cx+dx<W;dx++){
+          const i=((cy+dy)*W+(cx+dx))*4;
+          const r=Math.abs(curr.data[i]  -prev.data[i]);
+          const g=Math.abs(curr.data[i+1]-prev.data[i+1]);
+          const b=Math.abs(curr.data[i+2]-prev.data[i+2]);
+          sum+=Math.max(r,g,b); // use max channel — better for skin tones
+          n++;
+        }
+      }
+      if(sum/n>sensitivity)
+        active.push({fx:(cx+CELL/2)/W, fy:(cy+CELL/2)/H});
+    }
+  }
+
+  // DBSCAN-lite clustering
+  const clusters=[], used=new Uint8Array(active.length);
+  const R=0.08; // cluster radius in normalized coords
+  for(let i=0;i<active.length;i++){
+    if(used[i]) continue;
+    const grp=[active[i]]; used[i]=1;
+    for(let j=i+1;j<active.length;j++){
+      if(used[j]) continue;
+      const dx=active[i].fx-active[j].fx;
+      const dy=active[i].fy-active[j].fy;
+      if(dx*dx+dy*dy<R*R){grp.push(active[j]);used[j]=1;}
+    }
+    // Require minimum cluster size to filter noise
+    if(grp.length>=4){
+      clusters.push({
+        fx:grp.reduce((s,c)=>s+c.fx,0)/grp.length,
+        fy:grp.reduce((s,c)=>s+c.fy,0)/grp.length,
+        sz:grp.length
+      });
+    }
+  }
+  return clusters;
+}
+
+function matchAndCheck(detected){
+  const MAX=90, matched=new Set();
+  for(const blob of trackedBlobs){
+    let best=-1,bestD=MAX;
+    for(let i=0;i<detected.length;i++){
+      if(matched.has(i)) continue;
+      const tx=detected[i].fx*cv.width;
+      const ty=detected[i].fy*cv.height;
+      const d=dist(blob.x,blob.y,tx,ty);
+      if(d<bestD){bestD=d;best=i;}
+    }
+    if(best>=0){
+      const px=blob.x,py=blob.y;
+      blob.x=detected[best].fx*cv.width;
+      blob.y=detected[best].fy*cv.height;
+      blob.vx=blob.x-px; blob.vy=blob.y-py;
+      blob.age++; blob.life=12;
+      matched.add(best);
+      // Only check after blob has been tracked a few frames
+      if(blob.age>=3){
+        checkLine(blob,px,py,'A');
+        checkLine(blob,px,py,'B');
+      }
+    } else {
+      blob.life--;
+    }
+  }
+  for(let i=0;i<detected.length;i++){
+    if(!matched.has(i)){
+      trackedBlobs.push({
+        x:detected[i].fx*cv.width,
+        y:detected[i].fy*cv.height,
+        vx:0,vy:0,life:12,age:0,
+        crossedA:false,crossedB:false
+      });
+    }
+  }
+  trackedBlobs=trackedBlobs.filter(b=>b.life>0);
+}
+
+// ═══════════════════════════════════════════
+//  LINE CROSSING CHECK
+// ═══════════════════════════════════════════
+function checkLine(blob,px,py,which){
+  const l=lines[which];
+  if(!l) return;
+  if(!segCross(px,py,blob.x,blob.y,l.x1,l.y1,l.x2,l.y2)) return;
+
+  // perpendicular direction
+  const lx=l.x2-l.x1, ly=l.y2-l.y1;
+  const dot=blob.vx*(-ly)+blob.vy*(lx);
+
+  if(dot>0){
+    if(which==='A'){countA++;inCount++;}
+    else           {countB++;inCount++;}
+    updateHUD();
+    triggerFx('+'+(which==='A'?'A':'B'), which==='A'?COLORS.A:COLORS.B,
+              which==='A'?'rgba(0,229,255,0.15)':'rgba(255,149,0,0.15)');
+  }
+  // dot<0 = going OUT direction — decrement inside count
+  else {
+    inCount = Math.max(0, inCount-1);
+    updateHUD();
+  }
+}
+
+function segCross(ax,ay,bx,by,cx,cy,dx,dy){
+  const d1x=bx-ax,d1y=by-ay,d2x=dx-cx,d2y=dy-cy;
+  const cross=d1x*d2y-d1y*d2x;
+  if(Math.abs(cross)<0.001) return false;
+  const t=((cx-ax)*d2y-(cy-ay)*d2x)/cross;
+  const u=((cx-ax)*d1y-(cy-ay)*d1x)/cross;
+  return t>=0&&t<=1&&u>=0&&u<=1;
+}
+
+// ═══════════════════════════════════════════
+//  DRAW BLOBS
+// ═══════════════════════════════════════════
+function drawBlobs(){
+  for(const b of trackedBlobs){
+    const alpha = Math.min(b.age/4,1);
+    ctx.save();
+    ctx.globalAlpha=alpha;
+    ctx.beginPath(); ctx.arc(b.x,b.y,15,0,Math.PI*2);
+    ctx.fillStyle='rgba(255,220,50,0.15)';
+    ctx.strokeStyle='rgba(255,220,50,0.7)';
+    ctx.lineWidth=1.5;
+    ctx.fill(); ctx.stroke();
+    // velocity
+    const spd=Math.hypot(b.vx,b.vy);
+    if(spd>2){
+      ctx.beginPath(); ctx.moveTo(b.x,b.y);
+      ctx.lineTo(b.x+b.vx*4,b.y+b.vy*4);
+      ctx.strokeStyle='rgba(255,220,50,0.4)';
+      ctx.lineWidth=2; ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+// ═══════════════════════════════════════════
+//  HUD + FEEDBACK
+// ═══════════════════════════════════════════
+function updateHUD(){
+  document.getElementById('hA').textContent=countA;
+  document.getElementById('hB').textContent=countB;
+  document.getElementById('hT').textContent=countA+countB;
+  document.getElementById('hI').textContent=inCount;
+}
+
+let flashTO;
+function triggerFx(label,color,bg){
+  badge.textContent=label; badge.style.color=color; badge.className='show';
+  flash.style.background=bg; flash.style.opacity='1';
+  clearTimeout(flashTO);
+  flashTO=setTimeout(()=>{
+    badge.className='hide'; flash.style.opacity='0';
+    setTimeout(()=>badge.className='',200);
+  },700);
+}
+
+// ═══════════════════════════════════════════
+//  MODE SWITCHING
+// ═══════════════════════════════════════════
+function setMode(m){
+  drawMode=m;
+  document.getElementById('btnA').className     = 'mbtn'+(m==='A'?' sel-a':'');
+  document.getElementById('btnB').className     = 'mbtn'+(m==='B'?' sel-b':'');
+  document.getElementById('btnCount').className = 'mbtn'+(m==='count'?' sel-count':'');
+  if(m==='count'){
+    stopTracking();
+    lastFrame=null; trackedBlobs=[];
+    if(lines.A||lines.B) startTracking();
+    tip.style.opacity='0';
+  } else {
+    stopTracking();
+    tip.textContent='DRAW LINE '+(m==='A'?'A (LEFT ZONE)':'B (RIGHT ZONE)');
+    tip.style.opacity='1';
+    render();
+  }
+}
+
+// ═══════════════════════════════════════════
+//  CONTROLS
+// ═══════════════════════════════════════════
+document.getElementById('goBtn').addEventListener('click',async()=>{
+  document.getElementById('ss').style.display='none';
+  await startCam(useFront);
+  setMode('A');
+});
+
+document.getElementById('btnA').addEventListener('click',()=>setMode('A'));
+document.getElementById('btnB').addEventListener('click',()=>setMode('B'));
+document.getElementById('btnCount').addEventListener('click',()=>setMode('count'));
+
+document.getElementById('btnFlip').addEventListener('click',()=>{
+  useFront=!useFront;
+  stopTracking(); lastFrame=null;
+  startCam(useFront);
+});
+
+document.getElementById('btnClearA').addEventListener('click',()=>{
+  lines.A=null; stopTracking(); lastFrame=null; trackedBlobs=[];
+  setMode('A');
+});
+
+document.getElementById('btnClearB').addEventListener('click',()=>{
+  lines.B=null; stopTracking(); lastFrame=null; trackedBlobs=[];
+  setMode('B');
+});
+
+document.getElementById('btnReset').addEventListener('click',()=>{
+  countA=0; countB=0; inCount=0;
+  trackedBlobs=[]; updateHUD();
+});
+
+document.getElementById('sens').addEventListener('input',function(){
+  sensitivity=parseInt(this.value);
+  document.getElementById('sensVal').textContent=sensitivity;
+});
+
+// ── util ──
+function dist(x1,y1,x2,y2){ return Math.sqrt((x2-x1)**2+(y2-y1)**2); }
+</script>
+</body>
+</html>
